@@ -3,6 +3,7 @@ import { getCircleCIClient } from '../../clients/client.js';
 import { rateLimitedRequests } from '../rateLimitedRequests/index.js';
 import { JobDetails } from '../../clients/schemas.js';
 import outputTextTruncated, { SEPARATOR } from '../outputTextTruncated.js';
+import { CircleCILogDistiller } from './getLogDistiller.js';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -167,9 +168,17 @@ const formatSteps = (jobStepLog: JobWithStepLogs) => {
     return 'No steps found.';
   }
   return jobStepLog.steps
-    .map(
-      (step) =>
-        `Step: ${step?.stepName}\n` + `Logs: ${JSON.stringify(step?.logs)}`,
-    )
+    .map((step) => {
+      if (!step) return '';
+
+      // Extract the raw log string from the step's output or error fields
+      const rawLogContent = step.logs.output || step.logs.error || JSON.stringify(step.logs);
+
+      // Run the logs through your smart context thinner
+      const distiller = new CircleCILogDistiller(rawLogContent);
+      const distilledContent = distiller.distill();
+
+      return `Step: ${step.stepName}\nDistilled Logs Context:\n${distilledContent}`;
+    })
     .join('\n');
 };
